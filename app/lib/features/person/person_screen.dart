@@ -75,7 +75,7 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 0,
+        titleSpacing: titleGap(context),
         title: Row(children: [
           OAvatar(party.name, size: 40, lock: party.isSelf),
           const SizedBox(width: 10),

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,9 @@ import '../../data/models.dart';
 import '../../data/outbox.dart';
 import '../chat/attachments.dart';
 import '../chat/voice_player.dart';
+
+/// A bubble's widest: 78% of the chat it sits in (on a wide screen that's the right pane, not the window), at most 560.
+double bubbleMax(BoxConstraints c) => min(c.maxWidth * 0.78, 560);
 
 /// A WhatsApp-style bubble (Ornate): mine on the right in green, theirs on the left in white with the sender's name.
 class OBubble extends StatelessWidget {
@@ -23,10 +27,12 @@ class OBubble extends StatelessWidget {
     final o = context.o;
     final m = message;
     final r = const Radius.circular(7.5);
-    return Align(
+    // Text-only bubbles hug their words (the time row alone would stretch them); voice and files need the room.
+    final hug = m.kind != 'voice' && m.attachments.isEmpty;
+    return LayoutBuilder(builder: (context, box) => Align(
       alignment: out ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
+        constraints: BoxConstraints(maxWidth: bubbleMax(box)),
         child: Container(
           key: Key('bubble-${m.clientMsgId}'),
           margin: EdgeInsets.only(top: tail ? 6 : 2),
@@ -36,7 +42,7 @@ class OBubble extends StatelessWidget {
             borderRadius: BorderRadius.only(topLeft: !out && tail ? Radius.zero : r, topRight: out && tail ? Radius.zero : r, bottomLeft: r, bottomRight: r),
             boxShadow: const [BoxShadow(color: Color(0x210B141A), blurRadius: 0.5, offset: Offset(0, 1))],
           ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          child: _hugIf(hug, Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             if (!out && tail && name != null) Text(name!, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: o.accentInk)),
             if (about != null) Text('↪ $about', style: TextStyle(fontSize: 12, color: o.muted)),
             if (m.kind == 'voice') VoicePlayer(audioKey: m.audioKey!, durationS: m.audioDurationS ?? 0, transcript: m.transcript),
@@ -46,12 +52,14 @@ class OBubble extends StatelessWidget {
               Text(DateFormat.Hm().format(m.createdAt.toLocal()), style: TextStyle(fontSize: 11.5, color: o.muted)),
               if (out) Padding(padding: const EdgeInsets.only(left: 3), child: Icon(Icons.done_all, size: 16, color: o.tick, semanticLabel: 'Sent')),
             ])),
-          ]),
+          ])),
         ),
       ),
-    );
+    ));
   }
 }
+
+Widget _hugIf(bool hug, Widget child) => hug ? IntrinsicWidth(child: child) : child;
 
 /// Ornate's centred date chip between days.
 class DateChip extends StatelessWidget {
@@ -83,13 +91,13 @@ class PendingBubble extends StatelessWidget {
     final o = context.o;
     final failed = row.status == 'failed';
     final files = (jsonDecode(row.attachmentPaths) as List).length;
-    return Align(
+    return LayoutBuilder(builder: (context, box) => Align(
       alignment: Alignment.centerRight,
       child: Container(
         key: Key('pending-${row.clientMsgId}'),
         margin: const EdgeInsets.only(top: 6),
         padding: const EdgeInsets.fromLTRB(9, 6, 9, 6),
-        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
+        constraints: BoxConstraints(maxWidth: bubbleMax(box)),
         decoration: BoxDecoration(color: o.outBubble.withValues(alpha: 0.75), borderRadius: BorderRadius.circular(7.5)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           if (row.bodyText != null) Align(alignment: Alignment.centerLeft, child: Text(row.bodyText!)),
@@ -105,6 +113,6 @@ class PendingBubble extends StatelessWidget {
             Icon(Icons.schedule, size: 14, color: o.muted, semanticLabel: 'Sending'),
         ]),
       ),
-    );
+    ));
   }
 }

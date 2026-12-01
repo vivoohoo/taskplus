@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../task_card/task_actions.dart';
+import 'bubble.dart';
 
 /// Ornate's status names.
 String statusLabel(String s) => switch (s) {
@@ -175,9 +176,10 @@ String summaryOfTasks(List<Task> open, String me, Map<String, String> senders) {
 /// How an update reads, on the case page and as a row's last activity (Ornate's cards): title, icon, tone, note.
 (String, IconData, String, String?) eventLook(String type, Map<String, dynamic> p) {
   final (title, icon, tone) = switch (type) {
+    'created' => ('Created', Icons.add_task, 'neutral'), 'structured' => ('Details filled in', Icons.auto_awesome, 'neutral'),
     'accepted' => ('Accepted', Icons.check, 'green'), 'completed' => ('Completed', Icons.done_all, 'green'), 'verified' => ('Verified', Icons.verified, 'green'),
-    'closed' => ('Closed', Icons.lock_outline, 'green'), 'reopened' => ('Reopened', Icons.replay, 'orange'), 'question' => ('Clock paused · question for requester', Icons.help_outline, 'orange'),
-    'answered' => ('Answered', Icons.reply, 'green'), 'blocked' => ('Blocked · clock stopped', Icons.block, 'red'), 'unblocked' => ('Unblocked', Icons.play_arrow, 'green'),
+    'closed' => ('Closed', Icons.lock_outline, 'green'), 'reopened' => ('Reopened', Icons.replay, 'orange'), 'question' => ('Question for the requester', Icons.help_outline, 'orange'),
+    'answered' => ('Answered', Icons.reply, 'green'), 'blocked' => ('Blocked', Icons.block, 'red'), 'unblocked' => ('Unblocked', Icons.play_arrow, 'green'),
     'escalated' => ('Escalated', Icons.trending_up, 'red'), 'attended' => ('Escalation attended', Icons.how_to_reg, 'green'),
     'reassigned' => ('Reassigned', Icons.swap_horiz, 'neutral'), 'reassign_asked' => ('Reassignment requested', Icons.swap_horiz, 'orange'),
     'reassign_refused' => ('Stays with the owner', Icons.person, 'neutral'), 'declined' => ('Declined', Icons.close, 'orange'),
@@ -186,7 +188,7 @@ String summaryOfTasks(List<Task> open, String me, Map<String, String> senders) {
     'cancelled' => ('Cancelled', Icons.cancel_outlined, 'red'), 'priority_changed' => ('Priority ${p['from']} → ${p['to']}', Icons.flag_outlined, 'neutral'),
     'edited' => ('Edited', Icons.edit_outlined, 'neutral'),
     'warned' => (switch (p['kind']) { 'needs_assigning' => 'Needs assigning', 'over' => 'Overdue', '1h' => '1 working hour left', _ => '75% of the time used' }, Icons.timer_outlined, p['kind'] == 'over' ? 'red' : 'orange'),
-    'handed_off' => ('Handed off · clock paused', Icons.call_split, 'orange'), 'subtask_done' => ('Sub-task finished', Icons.done, 'green'),
+    'handed_off' => ('Part handed to another department', Icons.call_split, 'orange'), 'subtask_done' => ('Sub-task finished', Icons.done, 'green'),
     'subs_cancelled' => ('Completed, open sub-tasks cancelled', Icons.done_all, 'green'), 'status_changed' => (statusLabel('${p['to']}'), Icons.play_arrow, 'green'),
     final x => (x.replaceAll('_', ' '), Icons.info_outline, 'neutral'),
   };
@@ -195,7 +197,7 @@ String summaryOfTasks(List<Task> open, String me, Map<String, String> senders) {
   return (title, icon, tone, note);
 }
 
-/// A row's last line: "Riya: text" for a message, "Clock paused · reason" for an update (Ornate's preview).
+/// A row's last line: "Riya: text" for a message, "Blocked · reason" for an update (Ornate's preview).
 String previewOf(CaseRow r) {
   final e = r.lastEvent;
   if (e == null) return r.lastMine ? r.lastText.replaceFirst('You: ', '') : r.lastText;
@@ -226,7 +228,7 @@ class SenderStatement extends ConsumerWidget {
     final o = context.o;
     // The sender's only button (owner decision 28 Nov): Reopen, once the work comes back done.
     final canReopen = task.actions.contains('reopen');
-    return Align(
+    return LayoutBuilder(builder: (context, box) => Align(
       alignment: Alignment.centerRight,
       child: GestureDetector(
         onTap: onTap,
@@ -234,7 +236,7 @@ class SenderStatement extends ConsumerWidget {
           key: Key('statement-${task.id}'),
           margin: const EdgeInsets.only(top: 3),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
+          constraints: BoxConstraints(maxWidth: bubbleMax(box)),
           decoration: BoxDecoration(color: o.bg.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(8)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
             Text(statementOf(task), style: TextStyle(fontSize: 12.5, color: o.muted)),
@@ -255,6 +257,9 @@ class SenderStatement extends ConsumerWidget {
           ]),
         ),
       ),
-    );
+    ));
   }
 }
+
+/// AppBar title spacing: tight beside the back arrow, a normal gap when there is none (the right pane on a wide screen).
+double titleGap(BuildContext context) => ModalRoute.of(context)?.canPop ?? false ? 0 : 16;

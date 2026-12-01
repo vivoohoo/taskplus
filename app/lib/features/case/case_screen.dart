@@ -29,6 +29,12 @@ class CaseScreen extends ConsumerStatefulWidget {
 
 const _tabs = ['Activity', 'Details', 'Sub-Tasks', 'Files', 'Audit Trail'];
 
+/// A small phone gets the short names, so all five tabs show in full.
+String _tabLabel(String x, bool tiny, int subs) {
+  final name = !tiny ? x : x == 'Sub-Tasks' ? 'Sub-tasks' : x == 'Audit Trail' ? 'Audit' : x;
+  return x == 'Sub-Tasks' && subs > 0 ? '$name ($subs)' : name;
+}
+
 class _CaseScreenState extends ConsumerState<CaseScreen> {
   String _show = 'All';
   StreamSubscription? _events;
@@ -68,7 +74,7 @@ class _CaseScreenState extends ConsumerState<CaseScreen> {
           length: _tabs.length,
           child: Scaffold(
             appBar: AppBar(
-              titleSpacing: 0,
+              titleSpacing: titleGap(context),
               title: Row(children: [
                 OAvatar(row.party.name, size: 40, lock: row.party.isSelf),
                 const SizedBox(width: 10),
@@ -84,8 +90,16 @@ class _CaseScreenState extends ConsumerState<CaseScreen> {
                 preferredSize: const Size.fromHeight(96),
                 child: Column(children: [
                   _Strip(row: row),
-                  TabBar(isScrollable: true, tabAlignment: TabAlignment.start, labelColor: o.accentInk, unselectedLabelColor: o.muted, indicatorColor: o.accent,
-                      tabs: [for (final x in _tabs) Tab(key: Key('tab-$x'), text: x == 'Sub-Tasks' && subs.isNotEmpty ? '$x (${subs.length})' : x)]),
+                  LayoutBuilder(builder: (context, box) {
+                    // A phone: the five tabs share the width, nothing cut off. Wider: Ornate's left-aligned tabs.
+                    final narrow = box.maxWidth < 560, tiny = box.maxWidth < 380;
+                    return TabBar(isScrollable: !narrow, tabAlignment: narrow ? TabAlignment.fill : TabAlignment.start,
+                      labelPadding: narrow ? const EdgeInsets.symmetric(horizontal: 2) : null,
+                      labelStyle: narrow ? TextStyle(fontSize: tiny ? 12.5 : 13, fontWeight: FontWeight.w600) : null,
+                      unselectedLabelStyle: narrow ? TextStyle(fontSize: tiny ? 12.5 : 13) : null,
+                      labelColor: o.accentInk, unselectedLabelColor: o.muted, indicatorColor: o.accent,
+                      tabs: [for (final x in _tabs) Tab(key: Key('tab-$x'), text: _tabLabel(x, tiny, subs.length))]);
+                  }),
                 ]),
               ),
             ),
@@ -134,8 +148,12 @@ class _CaseScreenState extends ConsumerState<CaseScreen> {
     final t = row.task;
     if (row.requesterId == me && !t.isNote) {
       // The sender: their own words and where it stands, no update cards and no actions (owner decision 27 Nov).
+      final mine = entries.where((x) => x.$3 != 'u').toList();
       return ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 16), children: [
-        for (final x in entries.where((x) => x.$3 != 'u')) x.$2,
+        for (var i = 0; i < mine.length; i++) ...[
+          if (i == 0 || !sameDay(mine[i - 1].$1, mine[i].$1)) DateChip(mine[i].$1),
+          mine[i].$2,
+        ],
         SenderStatement(task: t, onChanged: (_) => _reload()),
       ]);
     }
@@ -169,10 +187,10 @@ Widget _card(BuildContext context, IconData icon, Color bg, Color fg, String tit
         Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
         if (by != null) Text(by, style: TextStyle(fontSize: 12.5, color: o.muted)),
         if (text != null && text.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(text)),
-        for (final (k, v) in rows) Padding(padding: const EdgeInsets.only(top: 4), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 130, child: Text(k, style: TextStyle(fontSize: 13.5, color: o.muted))),
-          Expanded(child: Text(v, style: const TextStyle(fontSize: 13.5))),
-        ])),
+        for (final (k, v) in rows) Padding(padding: const EdgeInsets.only(top: 4), child: Text.rich(TextSpan(children: [
+          TextSpan(text: '$k ', style: TextStyle(color: o.muted)),
+          TextSpan(text: v, style: const TextStyle(fontWeight: FontWeight.w600)),
+        ]), style: const TextStyle(fontSize: 13.5))),
       ])),
     ]),
   ));
@@ -204,7 +222,7 @@ class _Strip extends StatelessWidget {
     final clock = t.isNote ? 'Private note · no time limit'
         : t.status == 'Open' ? (left == null ? '' : over ? 'Accept overdue by ${duration(left)}' : 'Accept within ${duration(left)}')
         : t.clockState == 'running' ? (over ? 'Clock running · overdue by ${duration(left)}' : left == null ? 'Clock running' : 'Clock running · ${duration(left)} left')
-        : t.clockState == 'paused' ? 'Clock paused' : t.clockState == 'stopped' ? (t.status == 'Blocked' ? 'Clock stopped (blocked)' : 'Clock stopped') : '';
+        : t.clockState == 'stopped' ? 'Clock stopped' : '';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
@@ -287,10 +305,14 @@ class _Details extends ConsumerWidget {
     final o = context.o;
     final t = row.task;
     final names = {for (final p in ref.watch(peopleProvider).value ?? const <Member>[]) p.id: p.name};
+    final me = ref.watch(authProvider).value?.id;
+    // Where it was sent: the other side if I sent it, else its department (person to person: Owner says who has it).
+    final dept = t.departmentId == null ? null : ref.watch(departmentProvider(t.departmentId!)).value?.name;
+    final to = row.requesterId == me ? row.party.name : dept;
     final rows = <(String, String)>[
       ('Ticket', t.ticketNo ?? '–'), ('Type', t.isNote ? 'Private note' : 'Internal'), ('Status', statusLabel(t.status)),
       ('From', names[row.requesterId] ?? '–'),
-      if (!t.isNote) ('To', row.party.sub),
+      if (!t.isNote && to != null) ('To', to),
       if (t.module != null) ('Module', t.module!),
       if (t.customerName != null) ('Customer', t.customerName!),
       if (t.customerPhone != null) ('Phone', t.customerPhone!),
@@ -363,13 +385,16 @@ class _Audit extends StatelessWidget {
       itemBuilder: (_, i) {
         final e = events[i];
         final p = (e['payload'] as Map?)?.cast<String, dynamic>() ?? const {};
-        final note = p['reason'] ?? p['remarks'] ?? p['question'] ?? p['resolution'];
+        final (title, _, _, note) = eventLook(e['type'] as String, p);
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 110, child: Text(DateFormat('d MMM, HH:mm').format(DateTime.parse(e['at'] as String).toLocal()), style: const TextStyle(fontSize: 13.5))),
-            SizedBox(width: 100, child: Text('${e['by']}', style: const TextStyle(fontSize: 13.5))),
-            Expanded(child: Text('${(e['type'] as String).replaceAll('_', ' ')}${note != null ? '\n$note' : ''}', style: const TextStyle(fontSize: 13.5))),
+            SizedBox(width: 92, child: Text(DateFormat('d MMM, HH:mm').format(DateTime.parse(e['at'] as String).toLocal()), style: TextStyle(fontSize: 13, color: o.muted))),
+            Expanded(child: Text.rich(TextSpan(children: [
+              TextSpan(text: title, style: const TextStyle(fontWeight: FontWeight.w600)),
+              TextSpan(text: ' · ${e['by']}', style: TextStyle(color: o.muted)),
+              if (note != null) TextSpan(text: '\n$note'),
+            ]), style: const TextStyle(fontSize: 13.5))),
           ]),
         );
       },

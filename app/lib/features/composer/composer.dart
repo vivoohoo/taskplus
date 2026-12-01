@@ -380,7 +380,7 @@ class _ComposerState extends ConsumerState<Composer> {
               ]),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+            padding: const EdgeInsets.fromLTRB(4, 6, 8, 8),
             child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Expanded(
                 child: _recording && speechHost?.ready == true
@@ -406,7 +406,7 @@ class _ComposerState extends ConsumerState<Composer> {
                         textCapitalization: TextCapitalization.sentences,
                         decoration: InputDecoration(
                           hintText: widget.hint ?? (widget.departmentId != null ? 'Message, / for tags, @ to tag someone' : 'Message, / for tags'),
-                          isDense: true, filled: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                          hintMaxLines: 1, isDense: true, filled: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
                           suffixIcon: GestureDetector(
                             onLongPress: _chooseLocale,
                             child: IconButton(tooltip: 'Dictate (hold to change language)', icon: Icon(_listening ? Icons.hearing : Icons.keyboard_voice_outlined, color: _listening ? c.primary : null), onPressed: _toggleDictation),
