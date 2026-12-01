@@ -86,11 +86,13 @@ class _CaseScreenState extends ConsumerState<CaseScreen> {
                   Text('${t.ticketNo ?? ''} · ${t.subject ?? 'Reading the message…'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: o.muted)),
                 ])),
               ]),
-              bottom: PreferredSize(
-                preferredSize: const Size.fromHeight(96),
-                child: Column(children: [
-                  _Strip(row: row),
-                  LayoutBuilder(builder: (context, box) {
+            ),
+            // Status strip and tabs in the page, not the app bar: the strip can wrap onto more lines without squeezing the header.
+            body: Column(children: [
+              _Strip(row: row),
+              Material(
+                color: Theme.of(context).appBarTheme.backgroundColor ?? Theme.of(context).colorScheme.surface,
+                child: LayoutBuilder(builder: (context, box) {
                     // A phone: the five tabs share the width, nothing cut off. Wider: Ornate's left-aligned tabs.
                     final narrow = box.maxWidth < 560, tiny = box.maxWidth < 380;
                     return TabBar(isScrollable: !narrow, tabAlignment: narrow ? TabAlignment.fill : TabAlignment.start,
@@ -98,12 +100,11 @@ class _CaseScreenState extends ConsumerState<CaseScreen> {
                       labelStyle: narrow ? TextStyle(fontSize: tiny ? 12.5 : 13, fontWeight: FontWeight.w600) : null,
                       unselectedLabelStyle: narrow ? TextStyle(fontSize: tiny ? 12.5 : 13) : null,
                       labelColor: o.accentInk, unselectedLabelColor: o.muted, indicatorColor: o.accent,
-                      tabs: [for (final x in _tabs) Tab(key: Key('tab-$x'), text: _tabLabel(x, tiny, subs.length))]);
+                      // Scaled down rather than cut off when the phone's text size is large.
+                      tabs: [for (final x in _tabs) Tab(key: Key('tab-$x'), child: FittedBox(fit: BoxFit.scaleDown, child: Text(_tabLabel(x, tiny, subs.length))))]);
                   }),
-                ]),
               ),
-            ),
-            body: Column(children: [
+              Divider(height: 1, color: o.line),
               Expanded(child: TabBarView(children: [
                 Wall(child: _activity(row, h, me)),
                 _Details(row: row),
@@ -225,14 +226,15 @@ class _Strip extends StatelessWidget {
         : t.clockState == 'stopped' ? 'Clock stopped' : '';
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       decoration: BoxDecoration(color: o.bg, border: Border(bottom: BorderSide(color: o.line))),
-      child: Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        // Pills together first, the time last: on a phone that is two lines, not three.
         StatusPill(t.status),
-        if (clock.isNotEmpty) Text(clock, style: TextStyle(fontSize: 13, color: over ? o.danger : o.muted)),
-        if (t.escalationLevel != null) Pill('Escalated to ${t.escalationLevel!.replaceAll('_', ' ')}', bg: o.redBg, fg: o.red),
+        if (t.escalationLevel != null) Pill('Escalated · ${t.escalationLevel!.replaceAll('_', ' ')}', bg: o.redBg, fg: o.red),
         if (t.reassignRequestedBy != null) Pill('Reassignment requested', bg: o.orangeBg, fg: o.orange),
         if (t.requestKind != null) Pill('${t.requestKind == 'reject' ? 'Rejection' : 'Transfer'} awaiting lead', bg: o.orangeBg, fg: o.orange),
+        if (clock.isNotEmpty) Text(clock, style: TextStyle(fontSize: 13, color: over ? o.danger : o.muted)),
       ]),
     );
   }
